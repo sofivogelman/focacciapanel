@@ -24,7 +24,7 @@ const DashboardModule = (() => {
   })();
 
   function renderMasaReminder() {
-    const MASA_G         = { grande: 900, mediana: 350, chica: 280 };
+    const MASA_G         = { grande: 900, mediana: 450, chica: 280 };
     const MASA_POR_BOLSA = 1910;
 
     function tieneRegalo(flavor) {
