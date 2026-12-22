@@ -47,6 +47,7 @@ const Store = (() => {
     masaLog:       [],
     deliveries:    [],
     flavorRecipes: [],
+    deletedOrders: [],   // pedidos de Sheets borrados a mano (para no reimportarlos)
     barriosVN: [
       { id: 1, name: 'San Marco', createdAt: '2026-05-28' },
     ],
@@ -128,6 +129,7 @@ const Store = (() => {
     deliveries:    collection('deliveries'),
     barriosVN:     collection('barriosVN'),
     flavorRecipes: collection('flavorRecipes'),
+    deletedOrders: collection('deletedOrders'),
 
     /**
      * computeStockImpact — Dado un conjunto de orders, devuelve cuánto

@@ -13,6 +13,7 @@ const DriveSync = (() => {
   const COLLECTIONS = [
     'clients','orders','products','ingredients','expenses',
     'deliveries','flavors','formats','promos','barriosVN','masaLog','recipes',
+    'deletedOrders',
   ];
 
   // Claves planas de config que también deben migrar entre dispositivos

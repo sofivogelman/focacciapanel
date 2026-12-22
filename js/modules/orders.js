@@ -30,6 +30,7 @@ const OrdersModule = (() => {
 
   let activeFilter = 'pendiente';
   let searchQuery = '';
+  const selected = new Set();   // ids de pedidos marcados para acciones masivas
 
   function filteredOrders() {
     let orders = Store.orders.all().sort((a, b) => b.id - a.id);
@@ -48,7 +49,11 @@ const OrdersModule = (() => {
   function renderOrderRow(o) {
     const itemSummary = o.items.map(i => `${i.qty}x ${i.name}`).join(', ');
     return `
-      <tr>
+      <tr class="${selected.has(o.id) ? 'row-selected' : ''}">
+        <td class="td-check">
+          <input type="checkbox" class="order-check" aria-label="Seleccionar pedido de ${o.clientName}"
+            ${selected.has(o.id) ? 'checked' : ''} onchange="OrdersModule.toggleSelect(${o.id}, this.checked)" />
+        </td>
         <td class="td-hide-mobile"><span class="text-muted text-xs">#</span><span class="font-medium">${o.id}</span></td>
         <td>
           <div class="font-medium">${o.clientName}</div>
@@ -92,6 +97,7 @@ const OrdersModule = (() => {
       empty.style.display = 'none';
       tbody.innerHTML = orders.map(renderOrderRow).join('');
     }
+    updateBulkBar(orders);
     // Update pending badge
     const badge = document.getElementById('pendingBadge');
     if (badge) badge.textContent = Store.orders.where(o => o.status === 'pendiente').length;
@@ -539,11 +545,73 @@ const OrdersModule = (() => {
     return deducted;
   }
 
+  // Borra un pedido y, si vino de Google Sheets, recuerda su marca de tiempo
+  // para que la sincronización no lo vuelva a traer.
+  function deleteOrder(id) {
+    const o = Store.orders.find(id);
+    if (o && o.gasTimestamp) {
+      Store.deletedOrders.create({ gasTimestamp: o.gasTimestamp, clientName: o.clientName || '', total: o.total || 0 });
+    }
+    Store.orders.remove(id);
+    selected.delete(id);
+  }
+
   function remove(id) {
     if (!confirm('¿Eliminás este pedido?')) return;
-    Store.orders.remove(id);
+    deleteOrder(id);
     App.toast('success', 'Pedido eliminado');
     refreshTable();
+    if (App.updatePendingBadge) App.updatePendingBadge();
+  }
+
+  // ─── Selección y borrado masivo ──────────────────────────────────────────────
+  function toggleSelect(id, on) {
+    if (on) selected.add(id); else selected.delete(id);
+    // Sin redibujar la tabla, para no perder el foco ni la posición
+    const box = document.querySelector(`.order-check[onchange*="toggleSelect(${id},"]`);
+    if (box) box.closest('tr').classList.toggle('row-selected', on);
+    updateBulkBar(filteredOrders());
+  }
+
+  function toggleAll(on) {
+    filteredOrders().forEach(o => { if (on) selected.add(o.id); else selected.delete(o.id); });
+    refreshTable();
+  }
+
+  function clearSelection() {
+    selected.clear();
+    refreshTable();
+  }
+
+  function removeSelected() {
+    const ids = filteredOrders().map(o => o.id).filter(id => selected.has(id));
+    if (!ids.length) return;
+    const msg = ids.length === 1
+      ? '¿Eliminás el pedido seleccionado? No se puede deshacer.'
+      : `¿Eliminás los ${ids.length} pedidos seleccionados? No se puede deshacer.`;
+    if (!confirm(msg)) return;
+    ids.forEach(deleteOrder);
+    App.toast('success', ids.length === 1 ? 'Pedido eliminado' : `${ids.length} pedidos eliminados`);
+    refreshTable();
+    if (App.updatePendingBadge) App.updatePendingBadge();
+  }
+
+  function updateBulkBar(visible) {
+    // Quitar de la selección lo que ya no está en la lista visible
+    const visibleIds = new Set(visible.map(o => o.id));
+    [...selected].forEach(id => { if (!visibleIds.has(id)) selected.delete(id); });
+
+    const bar   = document.getElementById('ordersBulkBar');
+    const count = document.getElementById('ordersBulkCount');
+    const all   = document.getElementById('ordersSelectAll');
+    const n = selected.size;
+    if (bar)   bar.style.display = n > 0 ? 'flex' : 'none';
+    if (count) count.textContent = n === 1 ? '1 pedido seleccionado' : `${n} pedidos seleccionados`;
+    if (all) {
+      all.checked = visible.length > 0 && n === visible.length;
+      all.indeterminate = n > 0 && n < visible.length;
+      all.disabled = visible.length === 0;
+    }
   }
 
   function render(container) {
@@ -569,11 +637,27 @@ const OrdersModule = (() => {
           </div>
         </div>
 
+        <!-- Barra de acciones masivas -->
+        <div id="ordersBulkBar" class="bulk-bar" style="display:none">
+          <span id="ordersBulkCount" class="font-medium text-sm"></span>
+          <div class="d-flex gap-2" style="margin-left:auto">
+            <button class="btn btn-ghost btn-sm" onclick="OrdersModule.clearSelection()">Cancelar</button>
+            <button class="btn btn-danger btn-sm" onclick="OrdersModule.removeSelected()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+              Eliminar seleccionados
+            </button>
+          </div>
+        </div>
+
         <!-- Table -->
         <div class="table-wrapper">
           <table class="table">
             <thead>
               <tr>
+                <th class="td-check">
+                  <input type="checkbox" id="ordersSelectAll" aria-label="Seleccionar todos los pedidos de la lista"
+                    onchange="OrdersModule.toggleAll(this.checked)" />
+                </th>
                 <th class="th-hide-mobile">#</th>
                 <th>Cliente / Productos</th>
                 <th>Entrega</th>
@@ -604,8 +688,10 @@ const OrdersModule = (() => {
 
   function setFilter(f) {
     activeFilter = f;
+    selected.clear();
     render(document.getElementById('pageContent'));
   }
 
-  return { render, openCreateModal, openEditModal, openDetail, remove, setFilter };
+  return { render, openCreateModal, openEditModal, openDetail, remove, setFilter,
+           toggleSelect, toggleAll, clearSelection, removeSelected };
 })();

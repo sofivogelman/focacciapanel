@@ -32,6 +32,8 @@ const Sync = (() => {
     knownTimestamps = new Set(
       Store.orders.where(o => o.gasTimestamp).map(o => o.gasTimestamp)
     );
+    // Pedidos de Sheets que se borraron a mano: no volver a importarlos
+    Store.deletedOrders.all().forEach(d => { if (d.gasTimestamp) knownTimestamps.add(d.gasTimestamp); });
   }
 
   // ─── Helpers de matching formato/sabor ──────────────────────────────────────
