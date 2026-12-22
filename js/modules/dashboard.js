@@ -32,14 +32,25 @@ const DashboardModule = (() => {
       return f.includes('regalo') && !f.includes('sin individual') && !f.includes('romero');
     }
 
+    function norm(s) {
+      return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/×/g, 'x').trim();
+    }
+
+    // Mismo criterio que Producción: nombres actuales y anteriores
+    function tamanoFormato(formatName) {
+      const n = norm(formatName);
+      if (n.includes('la de todos') || n.includes('31x21') || n.includes('puglia') || n.includes('familiar') || n.includes('messi')) return 'grande';
+      if (n.includes('la tuya') || n.includes('la nuestra') || n.includes('17x13') || n.includes('amalfi') || n.includes('dibu')) return 'mediana';
+      if (n.includes('la mia') || n.includes('15x12') || n.includes('capri') || n.includes('individual') || n.includes('enzo')) return 'chica';
+      if (n.includes('17')) return 'mediana';
+      return null;
+    }
+
     function getMasaGrams(formatName) {
-      const stored = Store.formats.where(f => f.name === formatName)[0];
+      const stored = Store.formats.where(f => norm(f.name) === norm(formatName))[0];
       if (stored?.grams) return stored.grams;
-      const n = (formatName || '').toLowerCase();
-      if (n.includes('puglia') || n.includes('familiar') || n.includes('messi')) return MASA_G.grande;
-      if (n.includes('amalfi') || n.includes('17')       || n.includes('dibu'))  return MASA_G.mediana;
-      if (n.includes('capri')  || n.includes('individual') || n.includes('enzo')) return MASA_G.chica;
-      return 0;
+      const t = tamanoFormato(formatName);
+      return t ? MASA_G[t] : 0;
     }
 
     function getMasaParaItem(formatName) {
@@ -70,8 +81,7 @@ const DashboardModule = (() => {
           const qty = item.qty || 1;
           const key = resolveFormatKey(item);
           g += qty * getMasaParaItem(key);
-          const n = (item.format || '').toLowerCase();
-          if ((n.includes('puglia') || n.includes('familiar') || n.includes('messi')) && tieneRegalo(item.flavor)) {
+          if (tamanoFormato(item.format) === 'grande' && tieneRegalo(item.flavor)) {
             g += qty * MASA_G.chica;
           }
         });
