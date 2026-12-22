@@ -1,0 +1,131 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   Tema navideño — DOBLEZ
+   Para volver al tema de siempre, borrá la línea que carga este archivo
+   en index.html (<link rel="stylesheet" href="css/navidad.css" />).
+   ───────────────────────────────────────────────────────────────────────────── */
+
+:root {
+  /* Verde pino */
+  --color-primary: #2F5D3A;
+  --color-primary-dark: #1E3A2B;
+  --color-primary-light: #4E7D58;
+  --color-primary-muted: #9DBFA3;
+  --color-primary-subtle: #E3EEE4;
+
+  /* Crema cálido */
+  --color-bg: #F7F1E5;
+  --color-surface: #FFFCF6;
+  --color-surface-alt: #F1E7D5;
+
+  /* Bordes dorados suaves */
+  --color-border: #DCC9A3;
+  --color-border-light: #EDE1C8;
+
+  --color-text: #1F2A1F;
+  --color-text-secondary: #4D5847;
+
+  /* Rojo navideño como acento */
+  --color-accent: #A62B26;
+  --color-accent-light: #C43A31;
+  --color-accent-subtle: #F8E3E1;
+
+  /* Dorado */
+  --color-gold: #C9A24B;
+}
+
+/* Fondo con copos de nieve muy suaves */
+body {
+  background-color: var(--color-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%232F5D3A' stroke-opacity='.07' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M30 18v24M19.6 24l20.8 12M19.6 36l20.8-12'/%3E%3Cpath d='M120 92v20M111.3 97l17.4 10M111.3 107l17.4-10'/%3E%3C/g%3E%3Ccircle cx='85' cy='40' r='1.6' fill='%23A62B26' fill-opacity='.10'/%3E%3Ccircle cx='40' cy='120' r='1.6' fill='%23C9A24B' fill-opacity='.18'/%3E%3C/svg%3E");
+}
+
+/* ─── Sidebar verde pino ─── */
+.sidebar {
+  background-color: #1E3A2B;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23FFFFFF' stroke-opacity='.09' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M24 14v20M15.3 19l17.4 10M15.3 29l17.4-10'/%3E%3Cpath d='M92 74v16M85 78l14 8M85 86l14-8'/%3E%3C/g%3E%3C/svg%3E");
+  border-right: 3px solid var(--color-accent);
+}
+
+.sidebar-brand {
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.sidebar-brand::after {
+  content: "✦ Felices Fiestas ✦";
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-size: var(--text-sm);
+  color: var(--color-gold);
+  letter-spacing: 0.02em;
+}
+
+.nav-section-label {
+  color: rgba(255, 252, 246, 0.6);
+}
+
+.nav-item {
+  color: #E8E2D2;
+}
+
+.nav-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #FFFFFF;
+}
+
+.nav-item.active {
+  background: var(--color-accent);
+  color: #FFFFFF;
+  border-color: var(--color-gold);
+}
+
+.nav-badge {
+  background: var(--color-gold);
+  color: #1E3A2B;
+}
+
+.sidebar-footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.sidebar-date {
+  color: rgba(255, 252, 246, 0.7);
+}
+
+/* ─── Topbar con guirnalda ─── */
+.topbar {
+  border-bottom: none;
+  box-shadow: 0 1px 0 var(--color-border);
+}
+
+.topbar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 4px;
+  background: repeating-linear-gradient(
+    90deg,
+    #A62B26 0 18px,
+    #FFFCF6 18px 24px,
+    #2F5D3A 24px 42px,
+    #FFFCF6 42px 48px,
+    #C9A24B 48px 66px,
+    #FFFCF6 66px 72px
+  );
+  pointer-events: none;
+}
+
+/* ─── Detalles ─── */
+.form-input:focus,
+.form-select:focus,
+.form-textarea:focus {
+  box-shadow: 0 0 0 3px rgba(47, 93, 58, 0.15);
+}
+
+h1, .page-title {
+  color: var(--color-primary-dark);
+}
