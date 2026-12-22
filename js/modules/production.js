@@ -169,6 +169,8 @@ const ProductionModule = (() => {
           </div>
         </div>
 
+        ${renderAPreparar(masaEnStock, masaComprometida, porFecha)}
+
         <!-- Resumen stock -->
         <div class="card" style="margin-bottom:var(--space-4)">
           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-4);padding:var(--space-2) 0">
@@ -191,17 +193,7 @@ const ProductionModule = (() => {
             </div>
           </div>
 
-          ${deficit ? `
-            <div style="margin-top:var(--space-4);background:var(--color-danger-bg);border-radius:var(--radius-sm);padding:var(--space-3) var(--space-4);display:flex;align-items:center;justify-content:space-between;gap:var(--space-3)">
-              <div>
-                <div style="font-size:var(--text-sm);font-weight:600;color:var(--color-danger)">Necesitás hacer más masa</div>
-                <div style="font-size:var(--text-xs);color:var(--color-text-secondary);margin-top:2px">
-                  Faltan <strong>${bolsasFaltan} bolsa${bolsasFaltan !== 1 ? 's' : ''}</strong> (${Math.abs(masaLibre)}g) para cubrir todos los pedidos activos
-                </div>
-              </div>
-              <button class="btn btn-sm btn-danger" onclick="ProductionModule.openMasaModal()">Registrar</button>
-            </div>
-          ` : masaEnStock > 0 ? `
+          ${deficit ? '' : masaEnStock > 0 ? `
             <div style="margin-top:var(--space-4);background:var(--color-success-bg,#edf5ea);border-radius:var(--radius-sm);padding:var(--space-3) var(--space-4)">
               <div style="font-size:var(--text-sm);font-weight:500;color:var(--color-success)">✓ Masa suficiente para todos los pedidos activos</div>
             </div>
@@ -219,6 +211,104 @@ const ProductionModule = (() => {
         ${renderMasaLog()}
       </div>
     `;
+  }
+
+  // ─── Masa a preparar ──────────────────────────────────────────────────────────
+  const NOMBRE_TAMANO = { grande: 'La de todos', mediana: 'La tuya', chica: 'La mía' };
+
+  function kg(g) {
+    return (g / 1000).toLocaleString('es-AR', { maximumFractionDigits: 2 }) + ' kg';
+  }
+
+  // Cuenta focaccias por tamaño en un conjunto de pedidos
+  function contarFocaccias(pedidos) {
+    const c = { grande: 0, mediana: 0, chica: 0 };
+    let otras = 0;
+    pedidos.forEach(o => (o.items || []).forEach(item => {
+      const qty = item.qty || 1;
+      const t = tamanoFormato(resolveFormatKey(item)) || tamanoFormato(item.format);
+      if (t) c[t] += qty; else otras += qty;
+      if (t === 'grande' && tieneRegalo(item.flavor)) c.chica += qty;
+    }));
+    const partes = ['grande', 'mediana', 'chica']
+      .filter(t => c[t] > 0)
+      .map(t => `${c[t]} ${NOMBRE_TAMANO[t]}`);
+    if (otras) partes.push(`${otras} promo${otras !== 1 ? 's' : ''}`);
+    return partes.join(' · ') || '—';
+  }
+
+  function renderAPreparar(masaEnStock, masaComprometida, porFecha) {
+    const aHacer = Math.max(0, masaComprometida - Math.max(0, masaEnStock));
+
+    if (masaComprometida <= 0) {
+      return `
+        <div class="card" style="margin-bottom:var(--space-4)">
+          <div class="stat-label">Masa a preparar</div>
+          <div style="font-size:var(--text-lg);font-weight:600;margin-top:var(--space-1)">No hay pedidos activos: no tenés que hacer masa por ahora.</div>
+        </div>`;
+    }
+
+    if (aHacer === 0) {
+      return `
+        <div class="card" style="margin-bottom:var(--space-4);border-color:var(--color-success)">
+          <div class="stat-label">Masa a preparar</div>
+          <div style="font-size:var(--text-lg);font-weight:600;color:var(--color-success);margin-top:var(--space-1)">✓ No tenés que hacer más masa: te alcanza para todos los pedidos.</div>
+        </div>`;
+    }
+
+    const bolsas = toBolsas(aHacer);
+    const harina = bolsas * HARINA_POR_BOLSA;
+    const descontoStock = masaEnStock > 0;
+
+    // Acumulado por fecha de entrega, descontando lo que ya hay en stock
+    let acumulado = 0;
+    const filas = porFecha.map(d => {
+      acumulado += d.grams;
+      const faltaHastaAca = Math.max(0, acumulado - Math.max(0, masaEnStock));
+      const fecha = d.date && d.date !== '—'
+        ? new Date(d.date + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' })
+        : 'Sin fecha';
+      return `
+        <tr>
+          <td style="white-space:nowrap;font-weight:500">${fecha}</td>
+          <td class="text-sm text-secondary">${contarFocaccias(d.pedidos)}</td>
+          <td style="white-space:nowrap;text-align:right">${d.grams.toLocaleString('es-AR')} g</td>
+          <td style="white-space:nowrap;text-align:right;font-weight:600">${faltaHastaAca > 0 ? toBolsas(faltaHastaAca) + ' bolsa' + (toBolsas(faltaHastaAca) !== 1 ? 's' : '') : '✓'}</td>
+        </tr>`;
+    }).join('');
+
+    return `
+      <div class="card" style="margin-bottom:var(--space-4);border:2px solid var(--color-accent, var(--color-danger))">
+        <div class="stat-label">Masa a preparar</div>
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:var(--space-4);margin-top:var(--space-2)">
+          <div>
+            <div style="font-size:var(--text-4xl);font-weight:700;line-height:1.1;color:var(--color-accent, var(--color-danger))">
+              ${bolsas} bolsa${bolsas !== 1 ? 's' : ''}
+            </div>
+            <div style="font-size:var(--text-base);margin-top:var(--space-1)">
+              = <strong>${kg(harina)} de harina</strong> · ${aHacer.toLocaleString('es-AR')} g de masa
+            </div>
+            <div class="stat-meta" style="margin-top:var(--space-1)">
+              ${descontoStock ? `Ya descontados los ${masaEnStock.toLocaleString('es-AR')} g que tenés en stock.` : 'Para cubrir todos los pedidos activos.'}
+            </div>
+          </div>
+          <button class="btn btn-primary" onclick="ProductionModule.openMasaModal()">Ya la hice: registrar</button>
+        </div>
+
+        <div class="table-wrapper" style="margin-top:var(--space-4);overflow-x:auto">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Entrega</th>
+                <th>Focaccias</th>
+                <th style="text-align:right">Masa</th>
+                <th style="text-align:right" title="Bolsas a tener hechas para llegar a esa fecha">Bolsas hasta ese día</th>
+              </tr>
+            </thead>
+            <tbody>${filas}</tbody>
+          </table>
+        </div>
+      </div>`;
   }
 
   // ─── Pedidos contados en masa comprometida ───────────────────────────────────
