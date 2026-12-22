@@ -147,7 +147,48 @@ const App = (() => {
   }
 
   // ─── Init ───────────────────────────────────────────────────────────────────
+  // ─── Catálogo actual (dic 2026): tamaños y sabores ──────────────────────────
+  // Se agrega una sola vez por dispositivo. Si un tamaño ya existe con el mismo
+  // nombre, se le actualizan precio y gramos. No borra nada de lo cargado.
+  const CATALOGO_VERSION = 'catalogo-2026-12';
+  const CATALOGO_FORMATOS = [
+    { name: 'La mía',      price: 5000,  grams: 280 },
+    { name: 'La tuya',     price: 10000, grams: 450 },
+    { name: 'La de todos', price: 15000, grams: 900 },
+  ];
+  const CATALOGO_SABORES = [
+    'Clásica (Romero y Sal)',
+    'Papa y Parmesano',
+    'Tomate Cherry y Pesto',
+    'Aceitunas',
+    'Cebolla',
+  ];
+
+  function ensureCatalog() {
+    try {
+      if (localStorage.getItem('focaccia_catalogo') === CATALOGO_VERSION) return;
+      const norm = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+
+      CATALOGO_FORMATOS.forEach(f => {
+        const existing = Store.formats.all().find(x => norm(x.name) === norm(f.name));
+        if (existing) Store.formats.update(existing.id, { price: f.price, grams: f.grams, active: true });
+        else Store.formats.create({ ...f, active: true });
+      });
+
+      CATALOGO_SABORES.forEach(name => {
+        const existing = Store.flavors.all().find(x => norm(x.name) === norm(name));
+        if (existing) { if (existing.active === false) Store.flavors.update(existing.id, { active: true }); }
+        else Store.flavors.create({ name, active: true });
+      });
+
+      localStorage.setItem('focaccia_catalogo', CATALOGO_VERSION);
+    } catch (e) {
+      console.warn('[catálogo] no se pudo cargar', e);
+    }
+  }
+
   function init() {
+    ensureCatalog();
     initSidebar();
     initDate();
     updatePendingBadge();
