@@ -970,3 +970,30 @@
   top: calc(var(--topbar-height) + var(--space-2));
   z-index: 10;
 }
+
+/* ─── Producción: Para hacer ─── */
+.ph-day { margin-top: var(--space-4); }
+.ph-day-title {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-secondary);
+  padding-bottom: var(--space-2);
+  border-bottom: var(--border);
+}
+.ph-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: var(--border-light);
+}
+.ph-info { flex: 1 1 220px; min-width: 0; }
+.ph-name { font-weight: 600; }
+.ph-clients { font-size: var(--text-xs); color: var(--color-text-muted); margin-top: 2px; }
+.ph-count { font-size: var(--text-sm); white-space: nowrap; min-width: 110px; }
+.ph-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.ph-done .ph-name { color: var(--color-success); }
+.ph-done .ph-info, .ph-done .ph-count { opacity: 0.7; }

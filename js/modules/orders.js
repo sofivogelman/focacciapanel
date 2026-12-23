@@ -692,6 +692,6 @@ const OrdersModule = (() => {
     render(document.getElementById('pageContent'));
   }
 
-  return { render, openCreateModal, openEditModal, openDetail, remove, setFilter,
+  return { render, openCreateModal, openEditModal, openDetail, remove, setFilter, deductToppings,
            toggleSelect, toggleAll, clearSelection, removeSelected };
 })();

@@ -171,6 +171,8 @@ const ProductionModule = (() => {
 
         ${renderAPreparar(masaEnStock, masaComprometida, porFecha)}
 
+        ${renderParaHacer()}
+
         <!-- Resumen stock -->
         <div class="card" style="margin-bottom:var(--space-4)">
           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-4);padding:var(--space-2) 0">
@@ -308,6 +310,146 @@ const ProductionModule = (() => {
             <tbody>${filas}</tbody>
           </table>
         </div>
+      </div>`;
+  }
+
+  // ─── Para hacer: marcar focaccias listas por producto ────────────────────────
+  // Cada ítem de pedido guarda readyQty (cuántas unidades ya están hechas).
+  // Al marcar por producto, las unidades se asignan al pedido más antiguo primero.
+
+  function productoKey(item) {
+    return norm(item.format || '') + '|' + norm(item.flavor || item.name || '');
+  }
+
+  function productoLabel(item) {
+    if (item.format && item.flavor) return `${item.format} · ${item.flavor}`;
+    return item.flavor || item.format || item.name || '—';
+  }
+
+  // Agrupa por fecha de entrega y, dentro, por producto (formato + sabor)
+  function getParaHacer() {
+    const activos = Store.orders
+      .where(o => o.status !== 'cancelado' && o.status !== 'entregado')
+      .sort((a, b) => (a.deliveryDate || a.date || '').localeCompare(b.deliveryDate || b.date || '') || a.id - b.id);
+
+    const porFecha = {};
+    activos.forEach(o => {
+      const date = o.deliveryDate || o.date || '—';
+      if (!porFecha[date]) porFecha[date] = {};
+      (o.items || []).forEach((item, idx) => {
+        const k = productoKey(item);
+        const g = porFecha[date][k] || (porFecha[date][k] = { key: k, label: productoLabel(item), total: 0, listas: 0, clientes: [], refs: [] });
+        const qty = item.qty || 1;
+        g.total  += qty;
+        g.listas += Math.min(item.readyQty || 0, qty);
+        if (o.clientName && !g.clientes.includes(o.clientName)) g.clientes.push(o.clientName);
+        g.refs.push({ orderId: o.id, idx });
+      });
+    });
+
+    return Object.keys(porFecha).sort().map(date => ({
+      date,
+      productos: Object.values(porFecha[date]).sort((a, b) => a.label.localeCompare(b.label, 'es')),
+    }));
+  }
+
+  // Ajusta el estado del pedido según cuántas focaccias tiene listas
+  function syncOrderStatus(orderId) {
+    const o = Store.orders.find(orderId);
+    if (!o || o.status === 'entregado' || o.status === 'cancelado') return;
+    const items  = o.items || [];
+    const total  = items.reduce((s, i) => s + (i.qty || 1), 0);
+    const listas = items.reduce((s, i) => s + Math.min(i.readyQty || 0, i.qty || 1), 0);
+
+    let status = o.status;
+    if (total > 0 && listas >= total) status = 'listo';
+    else if (listas > 0)              status = 'en_preparacion';
+    else if (o.status === 'listo')    status = 'en_preparacion';   // se desmarcó todo
+
+    if (status !== o.status) {
+      Store.orders.update(orderId, { status });
+      if (status === 'en_preparacion' && !o.inventoryDeducted && typeof OrdersModule !== 'undefined' && OrdersModule.deductToppings) {
+        OrdersModule.deductToppings(Store.orders.find(orderId));
+      }
+    }
+  }
+
+  // delta: +1 / -1 / 'all' / 'none'
+  function marcarProducto(date, key, delta) {
+    const grupo = getParaHacer().find(d => d.date === date)?.productos.find(p => p.key === key);
+    if (!grupo) return;
+    let pendiente = delta === 'all' ? grupo.total : delta === 'none' ? grupo.total : Math.abs(delta);
+    const sumar   = delta === 'all' || delta > 0;
+    const refs    = sumar ? grupo.refs : grupo.refs.slice().reverse();
+    const tocados = new Set();
+
+    refs.forEach(({ orderId, idx }) => {
+      if (pendiente <= 0) return;
+      const o = Store.orders.find(orderId);
+      if (!o || !o.items || !o.items[idx]) return;
+      const items = o.items.map(i => ({ ...i }));
+      const it    = items[idx];
+      const qty   = it.qty || 1;
+      const ready = Math.min(it.readyQty || 0, qty);
+      const mover = sumar ? Math.min(qty - ready, pendiente) : Math.min(ready, pendiente);
+      if (mover <= 0) return;
+      it.readyQty = sumar ? ready + mover : ready - mover;
+      pendiente  -= mover;
+      Store.orders.update(orderId, { items });
+      tocados.add(orderId);
+    });
+
+    tocados.forEach(syncOrderStatus);
+    render(document.getElementById('pageContent'));
+  }
+
+  function renderParaHacer() {
+    const dias = getParaHacer();
+    if (!dias.length) return '';
+
+    const totalUnidades = dias.reduce((s, d) => s + d.productos.reduce((a, p) => a + p.total, 0), 0);
+    const totalListas   = dias.reduce((s, d) => s + d.productos.reduce((a, p) => a + p.listas, 0), 0);
+    const esc = v => String(v).replace(/&/g, '&amp;').replace(/'/g, '&#39;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+    const bloques = dias.map(d => {
+      const fecha = d.date && d.date !== '—'
+        ? new Date(d.date + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })
+        : 'Sin fecha';
+      const filas = d.productos.map(p => {
+        const done  = p.listas >= p.total;
+        const args  = `'${esc(d.date)}','${esc(p.key)}'`;
+        return `
+          <div class="ph-row${done ? ' ph-done' : ''}">
+            <div class="ph-info">
+              <div class="ph-name">${done ? '✓ ' : ''}${esc(p.label)}</div>
+              <div class="ph-clients">${esc(p.clientes.join(', '))}</div>
+            </div>
+            <div class="ph-count" aria-live="polite"><strong>${p.listas}</strong> de ${p.total} lista${p.total !== 1 ? 's' : ''}</div>
+            <div class="ph-actions">
+              <button class="btn btn-secondary btn-sm" onclick="ProductionModule.marcarProducto(${args}, -1)" ${p.listas === 0 ? 'disabled' : ''} aria-label="Desmarcar una ${esc(p.label)}">−1</button>
+              <button class="btn btn-primary btn-sm" onclick="ProductionModule.marcarProducto(${args}, 1)" ${done ? 'disabled' : ''} aria-label="Marcar una ${esc(p.label)} como lista">+1 lista</button>
+              ${done
+                ? `<button class="btn btn-ghost btn-sm" onclick="ProductionModule.marcarProducto(${args}, 'none')">Desmarcar todas</button>`
+                : `<button class="btn btn-ghost btn-sm" onclick="ProductionModule.marcarProducto(${args}, 'all')">Todas listas</button>`}
+            </div>
+          </div>`;
+      }).join('');
+      return `
+        <div class="ph-day">
+          <div class="ph-day-title">${fecha}</div>
+          ${filas}
+        </div>`;
+    }).join('');
+
+    return `
+      <div class="card" style="margin-bottom:var(--space-4)">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Para hacer</div>
+            <div class="card-subtitle">Marcá las focaccias a medida que las terminás · ${totalListas} de ${totalUnidades} listas</div>
+          </div>
+        </div>
+        ${bloques}
       </div>`;
   }
 
@@ -502,5 +644,5 @@ const ProductionModule = (() => {
     render(document.getElementById('pageContent'));
   }
 
-  return { render, openMasaModal, openAjusteModal, removeLog, clearAllMasa, marcarEntregado, openCreateModal: openMasaModal };
+  return { render, openMasaModal, openAjusteModal, removeLog, clearAllMasa, marcarEntregado, marcarProducto, openCreateModal: openMasaModal };
 })();
